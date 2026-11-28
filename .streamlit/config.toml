@@ -1,9 +1,11 @@
 [theme]
 base = "dark"
-primaryColor = "#62d4c5"
-backgroundColor = "#101923"
-secondaryBackgroundColor = "#1b2a38"
-textColor = "#edf4f7"
+primaryColor = "#5ED3C6"
+backgroundColor = "#0D1620"
+secondaryBackgroundColor = "#182632"
+textColor = "#E8F0F5"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+codeFont = "monospace"
 
 [server]
 headless = true

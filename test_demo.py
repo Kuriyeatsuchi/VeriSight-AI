@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from demo_model import DemoModel
+from demo_model import DemoModel, REFERENCE_XRAYS
 ROOT=Path(__file__).resolve().parent
 m=DemoModel()
 for case,ch in [('rings',None),('checker','marker')]:
@@ -41,6 +41,17 @@ assert reference["challenge"] == rerouted["challenge"]
 assert rerouted["correct"]["fn_cost"] == 8
 assert reference["correct"]["action_utilities"] != rerouted["correct"]["action_utilities"]
 assert reference["correct"]["transition_probabilities"] == rerouted["correct"]["transition_probabilities"]
+
+manifest = json.loads((ROOT / "verisight_data_manifest.json").read_text())["splits"]
+for case_id, metadata in REFERENCE_XRAYS.items():
+    assert any(row["image"] == metadata["image"] for row in manifest[metadata["project_split"]])
+    result, _, _ = m.run_reference(case_id, include_features=True)
+    grid = result["challenge"]["feature_grid"]
+    weights = {key: np.asarray(values) for key, values in grid["weights"].items()}
+    assert np.shape(grid["mean_activation"]) == weights["context"].shape == (16, 16)
+    assert np.count_nonzero(weights["context"] == 0) == 60
+    assert np.all(weights["context"][1:-1, 1:-1] == 1)
+    np.testing.assert_array_equal(weights["control"], np.roll(weights["evidence"], (8, 8), axis=(0, 1)))
 
 b=json.loads((ROOT/'results/reported/benchmark_results.json').read_text())
 for cm,metrics in zip(b['tables']['confusion_counts'],b['tables']['screening_performance']):
