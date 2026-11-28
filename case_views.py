@@ -21,6 +21,9 @@ WORKED_TRANSITIONS = {
     "context_suppressed": dict(zip(TRANSITIONS, [0.80, 0.095, 0, 0, 0.105])),
 }
 WORKED_LOGITS = {"retain": -0.28, "evidence_focus": 0.49, "context_suppressed": 0.16}
+WORKED_ACTIVATION_SHIFT_PP = -8.8
+WORKED_MISS_COST = 3
+REPLAY_GATES = {"lower": 0.0, "higher": 0.5}
 
 
 def case_workflow(scan):
@@ -281,16 +284,89 @@ def action_comparison(outputs, utilities, chosen):
     ))
 
 
+def policy_controls(settings_key, default_cost, default_gate):
+    controls = st.columns(2)
+    cost = controls[0].slider(tr("Cost of a missed case", "تكلفة الحالة الفائتة"), 1, 8, default_cost,
+                              format="%d×", key=f"miss_cost_{settings_key}")
+    gate = controls[1].slider(tr("Minimum utility to switch", "الحد الأدنى للفائدة للتبديل"), 0.0, 1.0,
+                              default_gate, step=0.05, key=f"utility_gate_{settings_key}")
+    return cost, gate
+
+
+def replay_controls(original_score):
+    st.subheader(tr("Why did the router switch?", "لماذا غيّر الموجّه قراره؟"))
+    st.caption(tr(
+        "Illustrative example. The output scores, feature response, and transition probabilities are set for this demonstration.",
+        "مثال توضيحي. حُدّدت درجات الناتج واستجابة الخصائص واحتمالات التحول لهذا العرض.",
+    ))
+    st.html(f"""
+    <dl class="replay-evidence">
+        <div>
+            <dt>{tr("Predict", "التنبؤ")}</dt>
+            <dd><bdi>{original_score:.2%}</bdi><span>{tr("Original output score", "درجة الناتج الأصلي")}</span></dd>
+        </div>
+        <div>
+            <dt>{tr("Challenge", "الاختبار")}</dt>
+            <dd><bdi>{WORKED_ACTIVATION_SHIFT_PP:+.1f} {tr("pp", "نقطة مئوية")}</bdi><span>{tr("Score change after suppressing activation", "تغيّر الدرجة بعد تثبيط التنشيط")}</span></dd>
+        </div>
+    </dl>
+    """)
+    presets = {
+        "lower": (f"{REPLAY_GATES['lower']:.2f} · Lower gate", f"{REPLAY_GATES['lower']:.2f} · عتبة منخفضة"),
+        "higher": (f"{REPLAY_GATES['higher']:.2f} · Higher gate", f"{REPLAY_GATES['higher']:.2f} · عتبة أعلى"),
+        "custom": ("Custom", "مخصّصة"),
+    }
+    choice = st.radio(
+        tr("Correct · Minimum gain required to switch", "التصحيح · الحد الأدنى للفائدة للتبديل"),
+        presets, horizontal=True, format_func=localized_labels(presets).__getitem__, key="replay_gate",
+    )
+    if choice == "custom":
+        return policy_controls("example", WORKED_MISS_COST, REPLAY_GATES["lower"])
+    return WORKED_MISS_COST, REPLAY_GATES[choice]
+
+
+def replay_outcome(best, gate, chosen):
+    switched = chosen != "retain"
+    action = tr(*ACTIONS[chosen])
+    relation = ">" if switched else "≤"
+    scale = max(1.0, best, gate)
+    fill = max(0.0, best) / scale * 100
+    marker = gate / scale * 100
+    explanation = tr(
+        "The best alternative clears the gate, so the router reassesses."
+        if switched else "The best alternative does not clear the gate, so the router keeps the original output.",
+        "يتجاوز أفضل بديل العتبة، فيختار الموجّه إعادة التقييم."
+        if switched else "لا يتجاوز أفضل بديل العتبة، فيُبقي الموجّه الناتج الأصلي.",
+    )
+    st.html(f"""
+    <div class="replay-outcome {'switch' if switched else 'retain'}">
+        <div class="replay-outcome-heading">
+            <small>{tr("Selected action", "الإجراء المختار")}</small>
+            <strong>{escape(action)}</strong>
+        </div>
+        <div class="replay-score-line">
+            <span>{tr("Best expected gain", "أعلى فائدة متوقعة")} <bdi>{best:+.2f}</bdi></span>
+            <span>{tr("Required gain", "الفائدة المطلوبة")} <bdi>{gate:.2f}</bdi></span>
+        </div>
+        <div class="replay-gauge" aria-hidden="true">
+            <div class="replay-fill" style="inline-size:{fill:.4f}%"></div>
+            <div class="replay-marker" style="inset-inline-start:{marker:.4f}%"></div>
+        </div>
+        <p><bdi class="replay-rule">{best:+.2f} {escape(relation)} {gate:.2f}</bdi> {escape(explanation)}</p>
+    </div>
+    """)
+
+
 def recovery_explorer(scan):
     heading("recovery", (
         "See why the routing policy keeps the initial output or chooses a reassessment.",
         "تعرّف على سبب إبقاء سياسة التوجيه على الناتج الأولي أو اختيارها إعادة التقييم.",
     ))
     source = st.segmented_control(
-        tr("Evidence source", "مصدر الأدلة"), ["live", "example"], default="live",
+        tr("Recovery view", "عرض إعادة التقييم"), ["live", "example"], default="live",
         format_func=localized_labels({
             "live": ("Live untrained router", "الموجّه الحي غير المدرّب"),
-            "example": ("Worked example", "مثال توضيحي"),
+            "example": ("Decision replay", "إعادة عرض القرار"),
         }).__getitem__,
     ) or "live"
     workflow = case_workflow(scan)
@@ -306,21 +382,13 @@ def recovery_explorer(scan):
         if previous and previous["stress"] == stress:
             default_cost, default_gate = previous["cost"], previous["gate"]
         st.caption(f"{case_label(scan)} · {tr(*STRESS_TESTS[stress])}")
+        cost, gate = policy_controls(f"{scan}_{stress}", default_cost, default_gate)
     else:
         transitions = WORKED_TRANSITIONS
         outputs = candidate_outputs(WORKED_LOGITS, dict.fromkeys(ACTIONS, 0))
-        default_gate, default_cost = 0.0, 3
-        st.info(tr(
-            "Illustrative example. The scores and transition probabilities were set by hand for teaching.",
-            "مثال توضيحي. حُدّدت الدرجات واحتمالات التحول يدويًا لأغراض تعليمية.",
-        ))
-
-    controls = st.columns(2)
-    settings_key = f"{scan}_{stress}" if source == "live" else "example"
-    cost = controls[0].slider(tr("Cost of a missed case", "تكلفة الحالة الفائتة"), 1, 8, default_cost,
-                              format="%d×", key=f"miss_cost_{settings_key}")
-    gate = controls[1].slider(tr("Minimum utility to switch", "الحد الأدنى للفائدة للتبديل"), 0.0, 1.0,
-                              default_gate, step=0.05, key=f"utility_gate_{settings_key}")
+        replay_panel = st.container(border=True, key="decision_replay")
+        with replay_panel:
+            cost, gate = replay_controls(outputs["retain"]["score"])
     probabilities = np.array([[transitions[key][event] for event in TRANSITIONS] for key in tuple(ACTIONS)[1:]])
     alternatives = transition_utility(probabilities, cost)
     chosen = tuple(ACTIONS)[select_action(alternatives[None, :], gate)[0]]
@@ -329,16 +397,20 @@ def recovery_explorer(scan):
     action_values = dict(zip(ACTIONS, [0.0, *map(float, alternatives)]))
     best = float(alternatives.max())
 
-    with st.container(border=True, key="router_outcome"):
-        st.subheader(tr("Final selected action", "الإجراء النهائي المختار"))
-        st.html(f'<strong class="recovery-selected">{escape(tr(*ACTIONS[chosen]))}</strong>')
-        if chosen == "retain":
-            reason = tr(f"The best alternative scored {best:+.3f}. It had to exceed {gate:.2f} to switch.",
-                        f"بلغت درجة أفضل بديل {best:+.3f}. وكان يجب أن تتجاوز {gate:.2f} للتبديل.")
-        else:
-            reason = tr(f"This action reached {best:+.3f}, the highest utility above the {gate:.2f} gate.",
-                        f"بلغ هذا الإجراء {best:+.3f}، وهي أعلى فائدة تتجاوز عتبة {gate:.2f}.")
-        st.write(reason)
+    if source == "live":
+        with st.container(border=True, key="router_outcome"):
+            st.subheader(tr("Final selected action", "الإجراء النهائي المختار"))
+            st.html(f'<strong class="recovery-selected">{escape(tr(*ACTIONS[chosen]))}</strong>')
+            if chosen == "retain":
+                reason = tr(f"The best alternative scored {best:+.3f}. It had to exceed {gate:.2f} to switch.",
+                            f"بلغت درجة أفضل بديل {best:+.3f}. وكان يجب أن تتجاوز {gate:.2f} للتبديل.")
+            else:
+                reason = tr(f"This action reached {best:+.3f}, the highest utility above the {gate:.2f} gate.",
+                            f"بلغ هذا الإجراء {best:+.3f}، وهي أعلى فائدة تتجاوز عتبة {gate:.2f}.")
+            st.write(reason)
+    else:
+        with replay_panel:
+            replay_outcome(best, gate, chosen)
     action_comparison(outputs, action_values, chosen)
 
     st.subheader(tr("Router transition probabilities", "احتمالات التحول لدى الموجّه"))
