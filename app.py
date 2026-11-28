@@ -1,8 +1,4 @@
-"""VeriSight AI — Streamlit demo of the CEVR-Net Predict → Challenge → Correct pipeline.
-
-Runs the real architecture with seeded RANDOM, UNTRAINED weights on generated
-abstract patterns only. Nothing here is a medical prediction.
-"""
+"""VeriSight AI — Streamlit demo of CEVR-Net on bundled TBX11K reference scans."""
 import json
 from pathlib import Path
 
@@ -10,23 +6,41 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from demo_model import REFERENCE_XRAYS, DemoModel
+
 ROOT = Path(__file__).resolve().parent
 REPORTED = ROOT / "results" / "reported"
+PIXEL_TESTS = {"Original only": None, "Bright border": "border", "Corner marker": "marker"}
+FEATURE_TESTS = {
+    "original": "Unmodified features",
+    "context": "Suppress perimeter",
+    "evidence": "Suppress activation",
+    "control": "Suppress shifted control",
+}
+ACTIONS = {
+    "retain": "Retain original head",
+    "evidence_focus": "Evidence-focused head",
+    "context_suppressed": "Context-suppressed head",
+}
+TRANSITIONS = {
+    "unchanged": "No change",
+    "FN_to_TP": "Fix a miss",
+    "FP_to_TN": "Fix a false alarm",
+    "TP_to_FN": "Introduce a miss",
+    "TN_to_FP": "Introduce a false alarm",
+}
 
-st.set_page_config(page_title="VeriSight AI — CEVR-Net demo", page_icon="🩻", layout="wide")
+st.set_page_config(page_title="VeriSight AI", page_icon="🩻", layout="wide")
 
 
-# ---------- helpers ----------
-@st.cache_resource(show_spinner="Loading CEVR-Net (random untrained weights)…")
+@st.cache_resource(show_spinner="Loading CEVR-Net…")
 def load_model():
-    from demo_model import DemoModel
     return DemoModel(device="cpu")
 
 
-@st.cache_data(show_spinner=False)
-def run_case(case: str, challenge):
-    result, image, loc = load_model().run(case=case, challenge=challenge)
-    return result, image, loc
+@st.cache_data(show_spinner=False, max_entries=48)
+def run_case(scan, challenge, fn_cost):
+    return load_model().run_reference(scan, challenge, fn_cost=fn_cost)
 
 
 @st.cache_data
@@ -34,106 +48,153 @@ def load_benchmark():
     return json.loads((REPORTED / "benchmark_results.json").read_text())
 
 
-def to_uint8(a):
-    return (np.clip(a, 0, 1) * 255).astype("uint8")
+def to_uint8(array):
+    return np.rint(np.clip(array, 0, 1) * 255).astype("uint8")
 
 
-def heat(a):
-    """Simple dark-blue → teal → yellow colormap without matplotlib."""
-    a = np.clip(a, 0, 1)
-    stops = np.array([[13, 8, 135], [33, 145, 140], [253, 231, 37]], dtype=float) / 255
-    t = a * 2
-    lo = np.floor(t).clip(0, 1).astype(int)
-    frac = (t - lo)[..., None]
-    rgb = stops[lo] * (1 - frac) + stops[np.minimum(lo + 1, 2)] * frac
-    return (rgb * 255).astype("uint8")
+def overlay(image, colors, alpha):
+    base = np.repeat(image[..., None], 3, axis=2)
+    return to_uint8(base * (1 - alpha) + colors * alpha)
 
 
-def overlay(img, loc, alpha=0.45):
-    base = np.repeat(img[..., None], 3, axis=2)
-    return ((1 - alpha) * base * 255 + alpha * heat(loc)).astype("uint8")
-
-
-# ---------- header ----------
 st.title("VeriSight AI")
-st.caption("CEVR-Net · Predict → Challenge → Correct · WAICY 2026 research prototype")
-st.error(
-    "**Status: educational prototype — random, untrained weights. Not for patient use.**  \n"
-    "The live demo runs only on generated abstract patterns. Outputs are untrained numerical "
-    "examples, not medical predictions or benchmark results."
+st.caption("WAICY 2026 AI Showcase · Predict → Challenge → Correct")
+st.info(
+    "**Research demo · random, untrained weights. For education only.** "
+    "The live scores illustrate how the architecture runs. Use the Benchmark tab for the team's reported study results."
 )
 
-tab_demo, tab_bench, tab_about = st.tabs(["🔬 Live architecture demo", "📊 Team-reported benchmark", "ℹ️ About"])
+tab_demo, tab_bench, tab_about = st.tabs(["X-ray stress lab", "Team-reported benchmark", "Method & data"])
 
-# ---------- live demo ----------
 with tab_demo:
-    c1, c2, c3 = st.columns([1, 1, 2])
-    case = c1.selectbox("Synthetic input pattern", ["rings", "gradient", "checker"])
-    ch_label = c2.selectbox("Challenge (synthetic stress test)", ["None", "border", "marker"])
-    challenge = None if ch_label == "None" else ch_label
-    c3.info(
-        "**Predict** builds features and a localization map. **Challenge** perturbs features "
-        "(context, evidence, control) and measures reliability. **Correct** routes between "
-        "alternative heads using predicted transition probabilities."
+    scans = list(REFERENCE_XRAYS)
+    scan = scans[0] if len(scans) == 1 else st.selectbox("TBX11K reference scan", scans)
+    metadata = REFERENCE_XRAYS[scan]
+    st.caption(
+        f"**{scan}** · {metadata['dataset']} reference category: **{metadata['category']}** · "
+        f"Project split: {metadata['project_split'].replace('_', ' ')} · "
+        "[Dataset source](https://mmcheng.net/tb/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)"
     )
+    st.subheader("Predict")
+    stress_control, highlight_control, overlay_control = st.columns([2, 1, 1])
+    test = stress_control.radio("Pixel stress test", PIXEL_TESTS, index=1, horizontal=True)
+    challenge = PIXEL_TESTS[test]
+    highlight = highlight_control.checkbox("Highlight edited pixels", disabled=challenge is None)
+    opacity = overlay_control.slider("Activation overlay opacity", 0, 100, 45, step=5, format="%d%%")
 
-    with st.spinner("Running forward pass on CPU…"):
-        result, image, loc = run_case(case, challenge)
+    with st.spinner("Running the architecture on CPU…"):
+        original, original_image, original_loc = run_case(scan, None, None)
+        stressed, stressed_image, stressed_loc = run_case(scan, challenge, None) if challenge else (
+            original, original_image, original_loc
+        )
 
-    i1, i2, i3 = st.columns(3)
-    i1.image(to_uint8(image), caption="Synthetic input (generated pattern)", width="stretch")
-    i2.image(heat(loc), caption="Untrained activation map — not a lesion map", width="stretch")
-    i3.image(overlay(image, loc), caption="Overlay", width="stretch")
+    original_panel, test_panel, map_panel = st.columns(3)
+    original_panel.image(to_uint8(original_image), caption="Original TBX11K X-ray", width="stretch")
+    edited = (stressed_image != original_image)[..., None]
+    pixels = overlay(stressed_image, [0.14, 0.95, 0.92], 0.8 * edited) if highlight else to_uint8(stressed_image)
+    caption = f"{test} · cyan marks the edit" if highlight and challenge else test
+    test_panel.image(pixels, caption=caption, width="stretch")
+    map_panel.image(
+        overlay(stressed_image, [1, 0.47, 0.12], opacity / 100 * stressed_loc[..., None]),
+        caption="Untrained activation overlay",
+        width="stretch",
+    )
+    grid = " × ".join(map(str, stressed["predict"]["localization_shape"][-2:]))
+    st.caption(f"The random localization head produces a {grid} grid. Color intensity encodes its activation.")
 
-    st.subheader("1 · Predict")
-    p = result["predict"]
-    m1, m2, m3 = st.columns(3)
-    m1.metric("Initial binary output", p["initial_binary_output"])
-    m2.metric("Feature map", "×".join(map(str, p["feature_shape"][1:])))
-    m3.metric("Localization", "×".join(map(str, p["localization_shape"][1:])))
+    st.subheader("Challenge")
+    st.write(
+        "The classifier runs four ways on each input. The feature tests suppress the perimeter "
+        "or down-weight regions using the activation map and a shifted copy as a control."
+    )
+    original_scores = original["challenge"]["intervention_scores"]
+    stressed_scores = stressed["challenge"]["intervention_scores"]
+    comparisons = pd.DataFrame(
+        [
+            {
+                "Feature test": label,
+                "Original input": original_scores[key],
+                "Edited input": stressed_scores[key],
+                "Change": stressed_scores[key] - original_scores[key],
+            }
+            for key, label in FEATURE_TESTS.items()
+        ]
+    )
+    if challenge is None:
+        comparisons = comparisons[["Feature test", "Original input"]]
     st.dataframe(
-        pd.DataFrame({"action head": list(p["action_logits"]), "logit": list(p["action_logits"].values())}),
-        hide_index=True, width="stretch",
+        comparisons, hide_index=True, width="stretch",
+        column_config={
+            key: st.column_config.NumberColumn(format="%.6f")
+            for key in ("Original input", "Edited input", "Change")
+        },
     )
+    if challenge:
+        changed = np.count_nonzero(edited)
+        st.caption(f"{changed / original_image.size:.2%} of input pixels changed. Score change is edited minus original.")
+    with st.expander("Inspect the reliability signals"):
+        signals = stressed["challenge"]["reliability_signature"]
+        st.dataframe(
+            pd.DataFrame({"Signal": [key.replace("_", " ").capitalize() for key in signals], "Value": signals.values()}),
+            hide_index=True, width="stretch",
+        )
+        st.caption(f"The recovery router receives {stressed['challenge']['router_input_dimension']} values.")
 
-    st.subheader("2 · Challenge")
-    c = result["challenge"]
-    a, b = st.columns(2)
-    a.markdown("**Intervention scores** (same classifier, perturbed features)")
-    a.bar_chart(pd.Series(c["intervention_scores"], name="score"))
-    b.markdown(f"**Reliability signature** · router input dim = {c['router_input_dimension']}")
-    b.dataframe(
-        pd.DataFrame({"signal": list(c["reliability_signature"]), "value": list(c["reliability_signature"].values())}),
-        hide_index=True, width="stretch",
+    st.subheader("Correct")
+    st.write(
+        "Try changing how much the router weighs a miss against a false alarm. "
+        "It switches heads only when an alternative's utility clears the gate."
     )
+    default_cost = stressed["correct"]["fn_cost"]
+    fn_cost = st.slider("Relative cost of missing a positive", 1, 8, int(default_cost), format="%d×")
+    routed, _, _ = run_case(scan, challenge, None if fn_cost == default_cost else fn_cost)
+    routing = routed["correct"]
+    a, b = st.columns([1, 2])
+    a.metric("Selected action", ACTIONS[routing["chosen_action"]])
+    a.caption(f"Utility gate: {routing['utility_gate']:g} · Illustrative miss cost: {fn_cost}×")
+    with b:
+        st.dataframe(
+            pd.DataFrame([
+                {"Alternative action": ACTIONS[key], "Utility": value}
+                for key, value in routing["action_utilities"].items()
+            ]),
+            hide_index=True, width="stretch",
+            column_config={"Utility": st.column_config.NumberColumn(format="%.6f")},
+        )
+    with st.expander("Inspect the router's transition scores"):
+        transitions = pd.DataFrame(routing["transition_probabilities"]).rename(index=TRANSITIONS, columns=ACTIONS)
+        st.dataframe(transitions.style.format("{:.4f}"), width="stretch")
+        st.caption("These illustrative scores come from the untrained router.")
 
-    st.subheader("3 · Correct")
-    r = result["correct"]
-    m1, m2, m3 = st.columns(3)
-    m1.metric("Chosen action", r["chosen_action"])
-    m2.metric("Final binary output", r["final_binary_output"])
-    m3.metric("Final decision score", f"{r['final_decision_score']:.3f}", help="Threshold-centred logit, not a calibrated probability.")
-    a, b = st.columns(2)
-    a.markdown("**Action utilities** (FN cost 3 : FP cost 1, illustrative)")
-    a.bar_chart(pd.Series(r["action_utilities"], name="utility"))
-    b.markdown("**Router transition probabilities**")
-    b.dataframe(pd.DataFrame(r["transition_probabilities"]).style.format("{:.3f}"), width="stretch")
-    st.caption("Random routing decisions are not evidence of successful correction.")
-
-    with st.expander("Raw JSON output"):
-        st.json(result)
-        st.download_button("Download case.json", json.dumps(result, indent=2), "case.json", "application/json")
+    report = {
+        "reference_xray": metadata, "pixel_stress": challenge,
+        "model_status": routed["status"], "use": "Educational architecture demonstration only",
+        "comparison": comparisons.to_dict(orient="records"),
+        "reliability_signals": routed["challenge"]["reliability_signature"],
+        "routing": {key: value for key, value in routing.items() if key != "final_binary_output"},
+    }
+    st.download_button(
+        "Download lab trace (JSON)", json.dumps(report, indent=2), f"{scan}_lab_trace.json", "application/json",
+    )
 
 # ---------- benchmark ----------
 with tab_bench:
-    st.header("Team-reported benchmark — not generated by the live random-weight model")
+    st.header("Team-reported benchmark")
     bench = load_benchmark()
     st.warning(
-        f"Status: `{bench.get('status', 'reported_reference')}`. These tables transcribe the team's technical "
-        "report (TBX11K held-out test, n = 1,764). They were not produced by the weights in this app and are "
-        "never used as individual case predictions."
+        f"These figures come from the team's technical report on {bench['test_n']:,} held-out images. "
+        "The raw predictions are unavailable for independent verification."
     )
     t = bench["tables"]
+    transitions = {row["transition"]: row["count"] for row in t["recovery_transitions"]}
+    summary = bench["derived_summary"]
+    st.subheader("What changed after reassessment?")
+    before, recovered, introduced, after = st.columns(4)
+    before.metric("Missed TB cases before", summary["missed_cases_before"])
+    recovered.metric("Missed cases recovered", transitions["FN_to_TP"])
+    introduced.metric("New misses", transitions["TP_to_FN"])
+    after.metric("Missed TB cases after", summary["missed_cases_after"])
+    st.caption("Reported counts compare the primary model and adaptive router on the same held-out cases.")
     st.subheader("Screening performance")
     st.dataframe(pd.DataFrame(t["screening_performance"]), hide_index=True, width="stretch")
     a, b = st.columns(2)
@@ -156,23 +217,19 @@ with tab_bench:
     if pdf.exists():
         st.download_button("Download technical report (PDF)", pdf.read_bytes(), "VeriSight_Technical_Report.pdf", "application/pdf")
 
-# ---------- about ----------
 with tab_about:
     st.markdown(
         """
-### What VeriSight does
-VeriSight is a chest X-ray tuberculosis screening research prototype built on **CEVR-Net**:
+### How the architecture works
 
-1. **Predict** — a ResNet-18 backbone produces a global decision, a coarse localization map and two alternative heads (evidence-focused, context-suppressed).
-2. **Challenge** — the same classifier is re-run on perturbed features (border/context removed, predicted evidence suppressed, area-matched shifted control) to produce six reliability signals.
-3. **Correct** — a recovery router predicts, for each alternative action, the probability of fixing or creating an error, and picks the action with the best expected utility (or retains the original).
+1. **Predict.** ResNet-18 creates image features. A global head scores the image and a localization head produces a coarse activation map.
+2. **Challenge.** The global head re-scores the features with the perimeter, predicted activation, and a shifted control suppressed. The resulting differences help characterize what affects the score.
+3. **Correct.** The recovery router estimates possible transitions for two alternative heads. The policy picks the alternative with the highest utility above the gate, or retains the original.
 
-### What this app is (and isn't)
-- It runs the real architecture end-to-end with **seeded random weights** (seed 42) on **generated patterns** — no patient images.
-- Thresholds and costs are illustrative, not calibrated.
-- The benchmark tab shows numbers the team reported from training on TBX11K; they are shown separately and labelled as such.
-- Not a medical device. No clinical decisions.
+### Data and model status
 
-Source, training code and data manifest are in the GitHub repository. AI-assisted code development is documented in the competition submission.
+The live lab provides bundled TBX11K reference scans and runs the architecture with seed-42 random weights. It uses illustrative routing settings. The benchmark tab documents the team's reported evaluation on its held-out split.
+
+**TBX11K** by Yun Liu, Yu-Huan Wu, Yunfeng Ban, Huifang Wang and Ming-Ming Cheng, Media Computing Lab at Nankai University. The bundled reference PNG is distributed with [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) attribution. The stress lab creates edited copies in memory. [Dataset and paper](https://mmcheng.net/tb/).
 """
     )

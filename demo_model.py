@@ -1,4 +1,4 @@
-"""Live CEVR-Net architecture demonstration on generated abstract patterns only.
+"""Live CEVR-Net architecture demonstration on reference X-rays and abstract patterns.
 All outputs are untrained numerical examples, not medical predictions.
 """
 import argparse,json
@@ -7,9 +7,17 @@ import numpy as np
 from PIL import Image
 import torch
 import torch.nn.functional as F
-from verisight import CEVRNet,RecoveryRouter,utilities,route,stress,ACTIONS,TRANSITIONS
+from verisight import CEVRNet, RecoveryRouter, utilities, route, stress, pool, perimeter, ACTIONS, TRANSITIONS
 ROOT=Path(__file__).resolve().parent
-WARNING='UNTRAINED RANDOM WEIGHTS — synthetic input; not medical predictions or benchmark results.'
+WARNING = "UNTRAINED RANDOM WEIGHTS. For architecture demonstration only."
+REFERENCE_XRAYS = {
+    "h0001": {
+        "image": "health/h0001.png",
+        "dataset": "TBX11K",
+        "category": "Healthy",
+        "project_split": "primary_train",
+    },
+}
 
 def synthetic_pattern(case='rings',size=512):
     y,x=np.mgrid[-1:1:complex(size),-1:1:complex(size)]
@@ -31,28 +39,108 @@ class DemoModel:
         self.router.load_state_dict(torch.load(ROOT/'weights/router_random.pt',map_location='cpu',weights_only=True))
         self.model.to(self.dev).eval();self.router.to(self.dev).eval()
 
-    @torch.inference_mode()
     def run(self,case='rings',challenge=None):
-        if challenge not in (None,'border','marker'): raise ValueError('Invalid challenge')
-        size=self.cfg['size'];x=torch.from_numpy(synthetic_pattern(case,size))[None,None].repeat(1,3,1,1).to(self.dev)
-        if challenge: x=stress(x,challenge)
-        o=self.model(x); f=o['f']; m=o['m']; z=o['z']; head=self.model.global_head
-        from verisight import pool,perimeter
-        scores={'original':o['logits'][0,0].sigmoid().item(),'context':head(pool(f,perimeter(f))).sigmoid().item(),'evidence':head(pool(f,1-.95*m)).sigmoid().item(),'control':head(pool(f,1-.95*torch.roll(m,(f.shape[-2]//2,f.shape[-1]//2),(2,3)))).sigmoid().item()}
-        data={k:o[k].cpu().numpy() for k in ['logits','router_features','signature']}
-        u,p=utilities(self.router,data,self.cfg['thresholds'],'router_features',self.dev,self.cfg['fn_cost'])
-        pred,score,chosen=route(data,self.cfg['thresholds'],u,self.cfg['gate'])
-        result={'status':'random_untrained','warning':WARNING,'synthetic_case':case,'synthetic_challenge':challenge,'predict':{'initial_binary_output':int(data['logits'][0,0]>=0),'action_logits':dict(zip(ACTIONS,map(float,data['logits'][0]))),'feature_shape':list(f.shape),'localization_shape':list(o['loc'].shape)},'challenge':{'intervention_scores':scores,'reliability_signature':dict(zip(['context_sensitivity','evidence_dependence','control_adjusted_dependence','stability_difference','map_mean','map_max'],map(float,data['signature'][0]))),'router_input_dimension':int(o['router_features'].shape[1])},'correct':{'chosen_action':ACTIONS[int(chosen[0])],'final_binary_output':int(pred[0]),'final_decision_score':float(score[0]),'action_utilities':dict(zip(ACTIONS[1:],map(float,u[0]))),'transition_probabilities':{ACTIONS[i+1]:dict(zip(TRANSITIONS,map(float,p[0,i]))) for i in range(2)}},'benchmark_metrics':None}
-        image=x[0,0].cpu().numpy(); loc=F.interpolate(o['loc'].sigmoid(),size=(size,size),mode='bilinear',align_corners=False)[0,0].cpu().numpy()
-        return result,image,loc
+        image = synthetic_pattern(case, self.cfg["size"])
+        result, rendered_image, loc = self._run_image(image, challenge, self.cfg["fn_cost"])
+        result.update(synthetic_case=case, synthetic_challenge=challenge)
+        return result, rendered_image, loc
 
-def save_run(model,case,challenge,out):
-    out=Path(out);out.mkdir(parents=True,exist_ok=True)
-    result,image,loc=model.run(case,challenge)
-    (out/'case.json').write_text(json.dumps(result,indent=2)+'\n')
-    Image.fromarray((image*255).astype('uint8')).save(out/'synthetic_input.png')
-    Image.fromarray((loc*255).astype('uint8')).save(out/'untrained_activation_map.png')
+    def run_reference(self, scan, challenge=None, *, fn_cost=None):
+        if scan not in REFERENCE_XRAYS:
+            raise ValueError("Choose a bundled TBX11K reference image.")
+        with Image.open(ROOT / "assets" / "tbx11k" / f"{scan}.png") as source:
+            size = self.cfg["size"]
+            image = np.asarray(
+                source.convert("L").resize((size, size), Image.Resampling.BILINEAR),
+                dtype=np.float32,
+            ) / 255
+        cost = self.cfg["fn_cost"] if fn_cost is None else fn_cost
+        result, rendered_image, loc = self._run_image(image, challenge, cost)
+        result.update(reference_xray=REFERENCE_XRAYS[scan].copy(), pixel_stress=challenge)
+        return result, rendered_image, loc
+
+    @torch.inference_mode()
+    def _run_image(self, image, challenge, fn_cost):
+        if challenge not in (None, "border", "marker"):
+            raise ValueError("Invalid challenge")
+        x = torch.from_numpy(image)[None, None].repeat(1, 3, 1, 1).to(self.dev)
+        if challenge:
+            x = stress(x, challenge)
+
+        output = self.model(x)
+        features, mask = output["f"], output["m"]
+        head = self.model.global_head
+        offset = (features.shape[-2] // 2, features.shape[-1] // 2)
+        shifted_mask = torch.roll(mask, offset, (2, 3))
+        scores = {
+            "original": output["logits"][0, 0].sigmoid().item(),
+            "context": head(pool(features, perimeter(features))).sigmoid().item(),
+            "evidence": head(pool(features, 1 - 0.95 * mask)).sigmoid().item(),
+            "control": head(pool(features, 1 - 0.95 * shifted_mask)).sigmoid().item(),
+        }
+        data = {key: output[key].cpu().numpy() for key in ("logits", "router_features", "signature")}
+        thresholds = self.cfg["thresholds"]
+        gate = self.cfg["gate"]
+        utility, probability = utilities(self.router, data, thresholds, "router_features", self.dev, fn_cost)
+        prediction, score, chosen = route(data, thresholds, utility, gate)
+        signals = (
+            "context_sensitivity", "evidence_dependence", "control_adjusted_dependence",
+            "stability_difference", "map_mean", "map_max",
+        )
+        result = {
+            "status": "random_untrained",
+            "warning": WARNING,
+            "predict": {
+                "initial_binary_output": int(data["logits"][0, 0] >= thresholds[0]),
+                "action_logits": dict(zip(ACTIONS, map(float, data["logits"][0]))),
+                "feature_shape": list(features.shape),
+                "localization_shape": list(output["loc"].shape),
+            },
+            "challenge": {
+                "intervention_scores": scores,
+                "reliability_signature": dict(zip(signals, map(float, data["signature"][0]))),
+                "router_input_dimension": int(output["router_features"].shape[1]),
+            },
+            "correct": {
+                "chosen_action": ACTIONS[int(chosen[0])],
+                "final_binary_output": int(prediction[0]),
+                "final_decision_score": float(score[0]),
+                "fn_cost": float(fn_cost),
+                "utility_gate": float(gate),
+                "action_utilities": dict(zip(ACTIONS[1:], map(float, utility[0]))),
+                "transition_probabilities": {
+                    action: dict(zip(TRANSITIONS, map(float, probability[0, i])))
+                    for i, action in enumerate(ACTIONS[1:])
+                },
+            },
+            "benchmark_metrics": None,
+        }
+        loc = F.interpolate(output["loc"].sigmoid(), size=x.shape[-2:], mode="bilinear", align_corners=False)
+        return result, x[0, 0].cpu().numpy(), loc[0, 0].cpu().numpy()
+
+
+def save_run(model, case, challenge, out, *, xray=None):
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    if xray:
+        result, image, loc = model.run_reference(xray, challenge)
+        image_name = "xray_input.png"
+    else:
+        result, image, loc = model.run(case, challenge)
+        image_name = "synthetic_input.png"
+    (out / "case.json").write_text(json.dumps(result, indent=2) + "\n")
+    Image.fromarray((image * 255).astype("uint8")).save(out / image_name)
+    Image.fromarray((loc * 255).astype("uint8")).save(out / "untrained_activation_map.png")
     return result
 
-if __name__=='__main__':
-    p=argparse.ArgumentParser(description=WARNING);p.add_argument('--case',choices=['rings','gradient','checker'],default='rings');p.add_argument('--challenge',choices=['border','marker']);p.add_argument('--out',type=Path,default=ROOT/'demo_output');p.add_argument('--device',default='cpu');a=p.parse_args();print(json.dumps(save_run(DemoModel(a.device),a.case,a.challenge,a.out),indent=2))
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=WARNING)
+    inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument("--case", choices=["rings", "gradient", "checker"], default="rings")
+    inputs.add_argument("--xray", choices=REFERENCE_XRAYS)
+    parser.add_argument("--challenge", choices=["border", "marker"])
+    parser.add_argument("--out", type=Path, default=ROOT / "demo_output")
+    parser.add_argument("--device", default="cpu")
+    args = parser.parse_args()
+    print(json.dumps(save_run(DemoModel(args.device), args.case, args.challenge, args.out, xray=args.xray), indent=2))
