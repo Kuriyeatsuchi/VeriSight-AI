@@ -51,11 +51,11 @@ SIGNALS = {
         ("Absolute change after suppressing the perimeter.", "مقدار التغير بعد تثبيط المحيط."),
     ),
     "evidence_dependence": (
-        ("Evidence score change", "تغير درجة الأدلة"),
+        ("Evidence dependence", "الاعتماد على الأدلة"),
         ("Original score minus the score after down-weighting activation.", "الدرجة الأصلية مطروحًا منها الدرجة بعد خفض وزن التنشيط."),
     ),
     "control_adjusted_dependence": (
-        ("Control-adjusted dependence", "الاعتماد بعد المقارنة بالضبط"),
+        ("Evidence-control separation", "الفرق بين الأدلة والضبط"),
         ("Shifted-control score minus the evidence-suppressed score.", "درجة الضبط بالإزاحة مطروحًا منها درجة تثبيط الأدلة."),
     ),
     "stability_difference": (
