@@ -1,5 +1,6 @@
 """Case inspection, feature verification and recovery policy views."""
 
+from html import escape
 import json
 
 import altair as alt
@@ -8,7 +9,6 @@ import pandas as pd
 from PIL import Image
 import streamlit as st
 
-from case_report import make_case_report
 from verisight import select_action, transition_utility
 from workstation_ui import (
     ACTIONS, CASES, FEATURE_TESTS, REFERENCE_XRAYS, SIGNALS, STRESS_TESTS, TRANSITIONS,
@@ -20,6 +20,7 @@ WORKED_TRANSITIONS = {
     "evidence_focus": dict(zip(TRANSITIONS, [0.66, 0.19, 0, 0, 0.15])),
     "context_suppressed": dict(zip(TRANSITIONS, [0.80, 0.095, 0, 0, 0.105])),
 }
+WORKED_LOGITS = {"retain": -0.28, "evidence_focus": 0.49, "context_suppressed": 0.16}
 
 
 def case_workflow(scan):
@@ -114,6 +115,41 @@ def clinical_workspace(scan):
         st.caption(tr("Select a case in the sidebar to use it across all workspaces.", "اختر حالة من الشريط الجانبي لاستخدامها في جميع مساحات العمل."))
 
 
+def evidence_summary(signals):
+    context = round(100 * signals["context_sensitivity"], 3)
+    evidence = round(100 * abs(signals["evidence_dependence"]), 3)
+    if context > evidence:
+        interpretation = tr(
+            "The classifier’s score changed more when the perimeter was suppressed than when activation was suppressed.",
+            "تغيّرت درجة المصنّف عند تثبيط المحيط أكثر ممّا تغيّرت عند تثبيط التنشيط.",
+        )
+    elif evidence > context:
+        interpretation = tr(
+            "The classifier’s score changed more when activation was suppressed than when the perimeter was suppressed.",
+            "تغيّرت درجة المصنّف عند تثبيط التنشيط أكثر ممّا تغيّرت عند تثبيط المحيط.",
+        )
+    else:
+        interpretation = tr(
+            "Both interventions changed the score by the same amount at the displayed precision.",
+            "غيّر التدخلان الدرجة بالمقدار نفسه وفق دقة العرض.",
+        )
+    with st.container(border=True, key="evidence_interpretation"):
+        st.subheader(tr("Evidence response summary", "ملخص استجابة الأدلة"))
+        keys = ("context_sensitivity", "evidence_dependence", "control_adjusted_dependence")
+        pieces = []
+        for key in keys:
+            label = escape(tr(*SIGNALS[key][0]))
+            value = f"{signals[key] * 100:.3f}" if key == "context_sensitivity" else f"{signals[key] * 100:+.3f}"
+            unit = tr("pp", "نقطة مئوية")
+            pieces.append(f'<div><dt>{label}</dt><dd><bdi>{value}</bdi> <small>{unit}</small></dd></div>')
+        st.html(f'<dl class="evidence-measures">{"".join(pieces)}</dl>')
+        st.write(interpretation)
+        st.caption(tr(
+            "pp means percentage points. Untrained outputs demonstrate the computation. Clinical reliability has not been validated.",
+            "الوحدة هي النقاط المئوية. توضّح النواتج غير المدرّبة آلية الحساب. لم تُتحقق الموثوقية السريرية.",
+        ))
+
+
 def reliability_lab(scan):
     heading("reliability", (
         "Test how the same classifier responds when parts of its input or features are changed.",
@@ -140,9 +176,7 @@ def reliability_lab(scan):
             delta_color="off",
             help=tr("Untrained sigmoid score. Differences are measured from Original.", "درجة سيغمويد غير مدرّبة. تُحسب الفروق من الدرجة الأصلية."),
         )
-    first, second = st.columns(2)
-    first.caption(tr(f"Context sensitivity {signals['context_sensitivity'] * 100:.3f} pp", f"الحساسية للسياق {signals['context_sensitivity'] * 100:.3f} نقطة مئوية"))
-    second.caption(tr(f"Evidence score change {signals['evidence_dependence'] * 100:+.3f} pp", f"تغير درجة الأدلة {signals['evidence_dependence'] * 100:+.3f} نقطة مئوية"))
+    evidence_summary(signals)
 
     comparison, features = st.columns(2, gap="medium")
     with comparison.container(border=True, key="pixel_viewer"):
@@ -212,6 +246,41 @@ def reliability_lab(scan):
                   on_click=go_to, args=("recovery",), type="primary", width="stretch")
 
 
+def candidate_outputs(logits, thresholds):
+    return {
+        key: {
+            "score": float((1 + np.tanh(logits[key] / 2)) / 2),
+            "above_threshold": bool(logits[key] >= thresholds[key]),
+        }
+        for key in ACTIONS
+    }
+
+
+def action_comparison(outputs, utilities, chosen):
+    st.subheader(tr("Compare the available actions", "قارن الإجراءات المتاحة"))
+    headers = [
+        tr("Action", "الإجراء"), tr("Output score", "درجة الناتج"),
+        tr("Demo decision", "القرار التجريبي"), tr("Expected utility", "الفائدة المتوقعة"),
+    ]
+    head = "".join(f'<th scope="col">{escape(label)}</th>' for label in headers)
+    rows = []
+    for key, output in outputs.items():
+        label = tr("Original output", "الناتج الأصلي") if key == "retain" else tr(*ACTIONS[key])
+        status = tr("Above threshold", "فوق العتبة") if output["above_threshold"] else tr("Below threshold", "دون العتبة")
+        selected = f'<small>{tr("Selected", "مختار")}</small>' if key == chosen else ""
+        active = ' class="selected"' if key == chosen else ""
+        rows.append(
+            f'<tr{active}><th scope="row">{escape(label)}{selected}</th>'
+            f'<td><bdi>{output["score"]:.2%}</bdi></td><td>{status}</td>'
+            f'<td><bdi>{utilities[key]:+.3f}</bdi></td></tr>'
+        )
+    st.html(f'<table class="recovery-actions"><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table>')
+    st.caption(tr(
+        "Output scores are sigmoid values. The demo decision compares each output with its threshold. Retaining has zero utility by definition.",
+        "درجات الناتج هي قيم سيغمويد. يقارن القرار التجريبي كل ناتج بعتبته. فائدة الإبقاء تساوي صفرًا بالتعريف.",
+    ))
+
+
 def recovery_explorer(scan):
     heading("recovery", (
         "See why the routing policy keeps the initial output or chooses a reassessment.",
@@ -230,6 +299,7 @@ def recovery_explorer(scan):
         result, _, _ = run_case(scan, stress)
         live = result["correct"]
         transitions = live["transition_probabilities"]
+        outputs = candidate_outputs(result["predict"]["action_logits"], live["action_thresholds"])
         default_gate = live["utility_gate"]
         default_cost = int(live["fn_cost"])
         previous = workflow.get("recovery")
@@ -238,8 +308,12 @@ def recovery_explorer(scan):
         st.caption(f"{case_label(scan)} · {tr(*STRESS_TESTS[stress])}")
     else:
         transitions = WORKED_TRANSITIONS
+        outputs = candidate_outputs(WORKED_LOGITS, dict.fromkeys(ACTIONS, 0))
         default_gate, default_cost = 0.0, 3
-        st.info(tr("Hypothetical policy example. These probabilities were set by hand for teaching.", "مثال افتراضي للسياسة. حُدّدت هذه الاحتمالات يدويًا لأغراض تعليمية."))
+        st.info(tr(
+            "Illustrative example. The scores and transition probabilities were set by hand for teaching.",
+            "مثال توضيحي. حُدّدت الدرجات واحتمالات التحول يدويًا لأغراض تعليمية.",
+        ))
 
     controls = st.columns(2)
     settings_key = f"{scan}_{stress}" if source == "live" else "example"
@@ -255,10 +329,9 @@ def recovery_explorer(scan):
     action_values = dict(zip(ACTIONS, [0.0, *map(float, alternatives)]))
     best = float(alternatives.max())
 
-    outcome, chart = st.columns([1, 1.45], gap="medium")
-    with outcome.container(border=True, key="router_outcome"):
-        st.subheader(tr("Selected action", "الإجراء المختار"))
-        st.markdown(f"**{tr(*ACTIONS[chosen])}**")
+    with st.container(border=True, key="router_outcome"):
+        st.subheader(tr("Final selected action", "الإجراء النهائي المختار"))
+        st.html(f'<strong class="recovery-selected">{escape(tr(*ACTIONS[chosen]))}</strong>')
         if chosen == "retain":
             reason = tr(f"The best alternative scored {best:+.3f}. It had to exceed {gate:.2f} to switch.",
                         f"بلغت درجة أفضل بديل {best:+.3f}. وكان يجب أن تتجاوز {gate:.2f} للتبديل.")
@@ -266,24 +339,22 @@ def recovery_explorer(scan):
             reason = tr(f"This action reached {best:+.3f}, the highest utility above the {gate:.2f} gate.",
                         f"بلغ هذا الإجراء {best:+.3f}، وهي أعلى فائدة تتجاوز عتبة {gate:.2f}.")
         st.write(reason)
-        if source == "live":
-            initial = result["predict"]["action_logits"]["retain"] - live["action_thresholds"]["retain"]
-            reassessed = result["predict"]["action_logits"][chosen] - live["action_thresholds"][chosen]
-            st.caption(tr(
-                f"Threshold-centred output · Initial {initial:+.3f} → Selected {reassessed:+.3f}",
-                f"الناتج بالنسبة إلى العتبة · الأولي {initial:+.3f} ← المختار {reassessed:+.3f}",
-            ))
-    with chart.container(border=True):
-        st.subheader(tr("Expected utility", "الفائدة المتوقعة"))
-        label, value = tr("Action", "الإجراء"), tr("Utility", "الفائدة")
-        chart_bars([(tr(*ACTIONS[key]), score) for key, score in action_values.items()],
-                   label, value, tr("Expected utility relative to retaining", "الفائدة المتوقعة مقارنة بالإبقاء"), "+.3f")
-        st.caption(tr("The retention baseline is zero. Higher utility favors switching only if it clears the gate.", "درجة الإبقاء المرجعية صفر. تُفضّل الفائدة الأعلى التبديل إذا تجاوزت العتبة."))
+    action_comparison(outputs, action_values, chosen)
 
-    st.subheader(tr("Possible error transitions", "التحولات المحتملة للأخطاء"))
+    st.subheader(tr("Router transition probabilities", "احتمالات التحول لدى الموجّه"))
+    st.caption(tr(
+        "Each column shows the estimated chance that an alternative action fixes or introduces an error."
+        if source == "live" else "The illustrative probabilities feed the same utility calculation as the live router.",
+        "يوضح كل عمود الاحتمال المقدّر لتصحيح خطأ أو حدوثه عند اختيار إجراء بديل."
+        if source == "live" else "تُستخدم الاحتمالات التوضيحية في حساب الفائدة نفسه المستخدَم لدى الموجّه الحي.",
+    ))
+    transition_labels = {
+        "evidence_focus": tr("Evidence-focused", "التركيز على الأدلة"),
+        "context_suppressed": tr("Context-suppressed", "تثبيط السياق"),
+    }
     rows = pd.DataFrame({
         tr("Outcome", "النتيجة"): [tr(*labels) for labels in TRANSITIONS.values()],
-        **{tr(*ACTIONS[key]): [f"{value[event]:.1%}" for event in TRANSITIONS] for key, value in transitions.items()},
+        **{transition_labels[key]: [f"{value[event]:.1%}" for event in TRANSITIONS] for key, value in transitions.items()},
     })
     st.dataframe(rows, hide_index=True, width="stretch")
     with st.expander(tr("How utility is calculated", "كيفية حساب الفائدة")):
@@ -292,29 +363,21 @@ def recovery_explorer(scan):
             "يوازن النموذج بين احتمال تصحيح الأخطاء واحتمال التسبب فيها. تعيد تغييرات التكلفة والعتبة استخدام نواتج الموجّه نفسها.",
         ))
         st.latex(r"U(a)=w[P(FN\to TP)-P(TP\to FN)]+P(FP\to TN)-P(TN\to FP)")
-        st.caption(tr("The transition probabilities of the live router are untrained and uncalibrated.", "احتمالات التحول من الموجّه الحي غير مدرّبة وغير معايرة."))
+        label, value = tr("Action", "الإجراء"), tr("Utility", "الفائدة")
+        chart_bars([(tr(*ACTIONS[key]), score) for key, score in action_values.items()],
+                   label, value, tr("Expected utility relative to retaining", "الفائدة المتوقعة مقارنة بالإبقاء"), "+.3f")
+        if source == "live":
+            st.caption(tr("The transition probabilities of the live router are untrained and uncalibrated.", "احتمالات التحول من الموجّه الحي غير مدرّبة وغير معايرة."))
 
     if source == "live":
-        with st.expander(tr("Compare candidate outputs", "قارن النواتج المرشحة")):
-            st.dataframe(pd.DataFrame([
-                {
-                    tr("Action", "الإجراء"): tr(*label),
-                    tr("Threshold-centred output", "الناتج بالنسبة إلى العتبة"):
-                        f"{result['predict']['action_logits'][key] - live['action_thresholds'][key]:+.4f}",
-                }
-                for key, label in ACTIONS.items()
-            ]), hide_index=True, width="stretch")
         trace = {
             "case": scan, "provenance": REFERENCE_XRAYS[scan], "model_status": result["status"],
             "pixel_stress": stress, "intervention_scores": result["challenge"]["intervention_scores"],
             "reliability_signals": result["challenge"]["reliability_signature"],
             "routing": {"miss_cost": cost, "gate": gate, "selected": chosen, "utilities": action_values,
-                        "transition_probabilities": transitions},
+                        "candidate_outputs": outputs, "transition_probabilities": transitions},
         }
-        left, right = st.columns(2)
-        left.download_button(tr("Download case report (PDF)", "تنزيل تقرير الحالة بالإنجليزية (PDF)"),
-                             make_case_report(trace), f"{scan}_research_case.pdf", "application/pdf")
-        right.download_button(tr("Download lab trace (JSON)", "تنزيل سجل المختبر (JSON)"),
-                              json.dumps(trace, indent=2), f"{scan}_lab_trace.json", "application/json")
+        st.download_button(tr("Download lab trace (JSON)", "تنزيل سجل المختبر (JSON)"),
+                           json.dumps(trace, indent=2), f"{scan}_lab_trace.json", "application/json")
     st.button(tr("Back to Clinical Workspace", "العودة إلى مساحة العمل السريرية"),
               on_click=go_to, args=("workspace",))

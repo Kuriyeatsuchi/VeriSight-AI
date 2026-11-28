@@ -418,3 +418,90 @@
     .research-table td { padding-inline: .3rem; }
     .research-recovery-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.st-key-evidence_interpretation {
+    gap: .63rem !important;
+    background: #172a36;
+    border-color: #3a5665 !important;
+}
+.evidence-measures {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+    gap: .48rem;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+.evidence-measures > div {
+    display: grid;
+    align-content: start;
+    gap: .22rem;
+    padding: .62rem .7rem;
+    background: #13232e;
+    border: 1px solid #354f5e;
+    border-radius: .44rem;
+}
+.evidence-measures dt {
+    font-size: .77rem;
+    color: #c4d5dc;
+}
+.evidence-measures dd {
+    margin: 0 !important;
+    font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: #b8eee4;
+}
+.evidence-measures small {
+    color: #a4bdcb;
+    font-family: Inter, sans-serif;
+    font-size: .72rem;
+    font-weight: 550;
+}
+.st-key-router_outcome {
+    gap: .38rem !important;
+    border-inline-start: 3px solid #68cebe !important;
+}
+.recovery-selected {
+    color: #b6efe5;
+    font-size: 1.35rem;
+}
+.recovery-actions {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: .82rem;
+    border: 1px solid #374f5c;
+    border-radius: .52rem;
+    overflow: hidden;
+}
+.recovery-actions th, .recovery-actions td {
+    text-align: start;
+    overflow-wrap: break-word;
+    padding: .57rem clamp(.26rem, 1.25vw, .8rem);
+    border-block-end: 1px solid #364c5b;
+    vertical-align: middle;
+}
+.recovery-actions tr:last-child td, .recovery-actions tr:last-child th { border-block-end: 0; }
+.recovery-actions thead th {
+    background: #1a2d3a;
+    color: #abc1ce;
+    font-size: .74rem;
+}
+.recovery-actions tbody tr { background: #14232e; }
+.recovery-actions tbody .selected { background: #1c3b40; }
+.recovery-actions tbody th { font-weight: 600; }
+.recovery-actions tbody td bdi {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+.recovery-actions tbody th small {
+    display: block;
+    width: fit-content;
+    margin-top: .2rem;
+    padding: .1rem .39rem;
+    border-radius: .3rem;
+    color: #bcf0e7;
+    background: #285654;
+    font-weight: 650;
+}

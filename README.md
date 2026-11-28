@@ -8,7 +8,7 @@ python3 -m venv .venv && source .venv/bin/activate
 python -m pip install -r requirements.txt
 streamlit run app.py
 ```
-`app.py` opens the Reliability Workstation in English or Arabic. The Clinical Workspace provides zoom, brightness, contrast, and an activation display for three bundled TBX11K cases. The Reliability Lab compares image edits and visualizes the actual feature weights for each intervention. The Recovery Explorer lets you replay the routing policy with different costs and utility gates and export a PDF or JSON case trace. The Research Dashboard displays the separate team-reported experiments. Deploy on Streamlit Community Cloud with main file `app.py`.
+`app.py` opens the Reliability Workstation in English or Arabic. The Clinical Workspace provides zoom, brightness, contrast, and an activation display for three bundled TBX11K cases. The Reliability Lab compares image edits, visualizes the intervention weights, and explains the resulting score changes. The Recovery Explorer shows the candidate outputs, transition probabilities, and policy decision, with a JSON export for live cases. The Research Dashboard displays the separate team-reported experiments. Deploy on Streamlit Community Cloud with main file `app.py`.
 
 **Model status: random, untrained weights. Educational architecture demonstration.**
 
@@ -68,7 +68,6 @@ The method returns a JSON-serializable dictionary and two 512×512 float NumPy a
 | `inspect_case.py` | Original held-out case inspection utility for real trained checkpoints |
 | `app.py` | Streamlit workstation and navigation |
 | `case_views.py`, `research_views.py` | Case inspection, verification, recovery and research pages |
-| `case_report.py` | Printable research case report export |
 | `docs/` | WAICY research-style summary |
 | `demo_model.py` | Live architecture runner and JSON/image export for reference and synthetic inputs |
 | `assets/tbx11k/` | Bundled reference X-rays with attribution above |
