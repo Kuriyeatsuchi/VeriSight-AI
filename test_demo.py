@@ -1,5 +1,9 @@
 import json, math
 from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
 from demo_model import DemoModel
 ROOT=Path(__file__).resolve().parent
 m=DemoModel()
@@ -12,6 +16,32 @@ for case,ch in [('rings',None),('checker','marker')]:
     assert img.shape==loc.shape==(512,512)
     assert all(math.isfinite(v) for v in r['correct']['action_utilities'].values())
     for d in r['correct']['transition_probabilities'].values(): assert abs(sum(d.values())-1)<1e-5
+
+scan = "h0001"
+reference, original, original_map = m.run_reference(scan)
+with Image.open(ROOT / "assets" / "tbx11k" / f"{scan}.png") as source:
+    np.testing.assert_array_equal(original, np.array(source.convert("L"), dtype=np.float32) / 255)
+assert reference["status"] == "random_untrained" and reference["benchmark_metrics"] is None
+assert reference["reference_xray"]["project_split"] == "primary_train"
+assert reference["pixel_stress"] is None
+assert original.shape == original_map.shape == (512, 512)
+
+for challenge, edit_width in [("marker", 16), ("border", 10)]:
+    result, edited, _ = m.run_reference(scan, challenge)
+    changed = edited != original
+    assert changed.any() and result["pixel_stress"] == challenge
+    if challenge == "marker":
+        assert not changed[edit_width:, :].any() and not changed[:, edit_width:].any()
+    else:
+        assert not changed[edit_width:-edit_width, edit_width:-edit_width].any()
+
+rerouted, _, rerouted_map = m.run_reference(scan, fn_cost=8)
+np.testing.assert_array_equal(original_map, rerouted_map)
+assert reference["challenge"] == rerouted["challenge"]
+assert rerouted["correct"]["fn_cost"] == 8
+assert reference["correct"]["action_utilities"] != rerouted["correct"]["action_utilities"]
+assert reference["correct"]["transition_probabilities"] == rerouted["correct"]["transition_probabilities"]
+
 b=json.loads((ROOT/'results/reported/benchmark_results.json').read_text())
 for cm,metrics in zip(b['tables']['confusion_counts'],b['tables']['screening_performance']):
     tn,fp,fn,tp=(cm[k] for k in ('TN','FP','FN','TP'))
@@ -19,4 +49,4 @@ for cm,metrics in zip(b['tables']['confusion_counts'],b['tables']['screening_per
     for actual,key in [(100*(tp+tn)/1764,'accuracy_pct'),(100*tp/(tp+fn),'sensitivity_pct'),(100*tn/(tn+fp),'specificity_pct')]: assert abs(actual-metrics[key])<0.006
 for row in b['tables']['adaptive_recovery']:
     assert abs(100*(row['fixed']-row['new_errors'])/row['initial_errors']-row['net_reduction_pct'])<.006
-print('PASS: 2 live synthetic forward passes; dimensions, router probabilities, and reported-table arithmetic. No benchmark model evaluation performed.')
+print("PASS: synthetic and TBX11K forward passes, pixel stress bounds, routing control, and reported-table arithmetic.")
