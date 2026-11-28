@@ -1,0 +1,1 @@
+PASS: 2 live synthetic forward passes; dimensions, router probabilities, and reported-table arithmetic. No benchmark model evaluation performed.

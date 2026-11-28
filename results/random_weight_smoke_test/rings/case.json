@@ -1,0 +1,69 @@
+{
+  "status": "random_untrained",
+  "warning": "UNTRAINED RANDOM WEIGHTS \u2014 synthetic input; not medical predictions or benchmark results.",
+  "synthetic_case": "rings",
+  "synthetic_challenge": null,
+  "predict": {
+    "initial_binary_output": 1,
+    "action_logits": {
+      "retain": 0.3534356951713562,
+      "evidence_focus": -0.01300744153559208,
+      "context_suppressed": 0.45051926374435425
+    },
+    "feature_shape": [
+      1,
+      512,
+      16,
+      16
+    ],
+    "localization_shape": [
+      1,
+      1,
+      32,
+      32
+    ]
+  },
+  "challenge": {
+    "intervention_scores": {
+      "original": 0.5874504446983337,
+      "context": 0.5918593406677246,
+      "evidence": 0.5877008438110352,
+      "control": 0.5874107480049133
+    },
+    "reliability_signature": {
+      "context_sensitivity": 0.004408895969390869,
+      "evidence_dependence": -0.000250399112701416,
+      "control_adjusted_dependence": -0.00029009580612182617,
+      "stability_difference": 0.012919723987579346,
+      "map_mean": 0.48095887899398804,
+      "map_max": 0.5030125379562378
+    },
+    "router_input_dimension": 520
+  },
+  "correct": {
+    "chosen_action": "retain",
+    "final_binary_output": 1,
+    "final_decision_score": 0.3534356951713562,
+    "action_utilities": {
+      "evidence_focus": -0.6663751900196075,
+      "context_suppressed": -0.6922636330127716
+    },
+    "transition_probabilities": {
+      "evidence_focus": {
+        "unchanged": 0.3527279794216156,
+        "FN_to_TP": 0.0,
+        "FP_to_TN": 0.31886017322540283,
+        "TP_to_FN": 0.3284117877483368,
+        "TN_to_FP": 0.0
+      },
+      "context_suppressed": {
+        "unchanged": 0.32585763931274414,
+        "FN_to_TP": 0.0,
+        "FP_to_TN": 0.3325408399105072,
+        "TP_to_FN": 0.34160149097442627,
+        "TN_to_FP": 0.0
+      }
+    }
+  },
+  "benchmark_metrics": null
+}

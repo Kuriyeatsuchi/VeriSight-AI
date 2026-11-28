@@ -1,0 +1,4 @@
+strategy,initial_errors,fixed,new_errors,final_errors,net_reduction_pct
+Confidence-guided,18,4,3,17,5.56
+Without verification,18,7,4,15,16.67
+VeriSight,18,10,5,13,27.78

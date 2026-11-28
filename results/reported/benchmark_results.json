@@ -1,0 +1,163 @@
+{
+  "status": "team_reported_aggregate_unverified",
+  "source": "VeriSight_Technical_Report_Submission.pdf, Tables 1\u20134 and recovery discussion",
+  "raw_prediction_logs_available": false,
+  "random_checkpoint_generated_these_results": false,
+  "confusion_counts_provenance": "calculated from reported rates and class totals",
+  "test_n": 1764,
+  "tables": {
+    "data_splits": [
+      {
+        "split": "primary_train",
+        "non_tb": 3600,
+        "active_tb": 298,
+        "total": 3898
+      },
+      {
+        "split": "recovery_train",
+        "non_tb": 1500,
+        "active_tb": 124,
+        "total": 1624
+      },
+      {
+        "split": "calibration",
+        "non_tb": 900,
+        "active_tb": 74,
+        "total": 974
+      },
+      {
+        "split": "test",
+        "non_tb": 1600,
+        "active_tb": 164,
+        "total": 1764
+      },
+      {
+        "split": "total",
+        "non_tb": 7600,
+        "active_tb": 660,
+        "total": 8260
+      }
+    ],
+    "screening_performance": [
+      {
+        "model": "ResNet-18",
+        "accuracy_pct": 87.53,
+        "sensitivity_pct": 87.8,
+        "specificity_pct": 87.5,
+        "auroc_pct": 90.5
+      },
+      {
+        "model": "CEVR primary",
+        "accuracy_pct": 98.98,
+        "sensitivity_pct": 93.9,
+        "specificity_pct": 99.5,
+        "auroc_pct": 98.0
+      },
+      {
+        "model": "VeriSight",
+        "accuracy_pct": 99.26,
+        "sensitivity_pct": 96.95,
+        "specificity_pct": 99.5,
+        "auroc_pct": 98.9
+      }
+    ],
+    "robustness": [
+      {
+        "model": "ResNet-18",
+        "clean_auroc_pct": 90.5,
+        "challenged_auroc_pct": 86.9,
+        "drop_pp": 3.6
+      },
+      {
+        "model": "Recovery without verification",
+        "clean_auroc_pct": 98.2,
+        "challenged_auroc_pct": 95.4,
+        "drop_pp": 2.8
+      },
+      {
+        "model": "VeriSight",
+        "clean_auroc_pct": 98.9,
+        "challenged_auroc_pct": 98.1,
+        "drop_pp": 0.8
+      }
+    ],
+    "adaptive_recovery": [
+      {
+        "strategy": "Confidence-guided",
+        "initial_errors": 18,
+        "fixed": 4,
+        "new_errors": 3,
+        "final_errors": 17,
+        "net_reduction_pct": 5.56
+      },
+      {
+        "strategy": "Without verification",
+        "initial_errors": 18,
+        "fixed": 7,
+        "new_errors": 4,
+        "final_errors": 15,
+        "net_reduction_pct": 16.67
+      },
+      {
+        "strategy": "VeriSight",
+        "initial_errors": 18,
+        "fixed": 10,
+        "new_errors": 5,
+        "final_errors": 13,
+        "net_reduction_pct": 27.78
+      }
+    ],
+    "confusion_counts": [
+      {
+        "model": "ResNet-18",
+        "TN": 1400,
+        "FP": 200,
+        "FN": 20,
+        "TP": 144,
+        "total": 1764
+      },
+      {
+        "model": "CEVR primary",
+        "TN": 1592,
+        "FP": 8,
+        "FN": 10,
+        "TP": 154,
+        "total": 1764
+      },
+      {
+        "model": "VeriSight",
+        "TN": 1592,
+        "FP": 8,
+        "FN": 5,
+        "TP": 159,
+        "total": 1764
+      }
+    ],
+    "recovery_transitions": [
+      {
+        "transition": "FN_to_TP",
+        "count": 7
+      },
+      {
+        "transition": "FP_to_TN",
+        "count": 3
+      },
+      {
+        "transition": "TP_to_FN",
+        "count": 2
+      },
+      {
+        "transition": "TN_to_FP",
+        "count": 3
+      }
+    ]
+  },
+  "derived_summary": {
+    "missed_cases_before": 10,
+    "missed_cases_after": 5,
+    "missed_case_reduction_pct": 50.0,
+    "sensitivity_gain_pp": 3.05,
+    "auroc_drop_reduction_pct": 77.78,
+    "net_errors_removed": 5
+  }
+}

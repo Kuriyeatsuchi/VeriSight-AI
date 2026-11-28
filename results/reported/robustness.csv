@@ -1,0 +1,4 @@
+model,clean_auroc_pct,challenged_auroc_pct,drop_pp
+ResNet-18,90.5,86.9,3.6
+Recovery without verification,98.2,95.4,2.8
+VeriSight,98.9,98.1,0.8

@@ -1,0 +1,4 @@
+model,TN,FP,FN,TP,total
+ResNet-18,1400,200,20,144,1764
+CEVR primary,1592,8,10,154,1764
+VeriSight,1592,8,5,159,1764

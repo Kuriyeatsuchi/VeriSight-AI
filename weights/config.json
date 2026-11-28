@@ -1,0 +1,26 @@
+{
+  "status": "random_untrained",
+  "seed": 42,
+  "size": 512,
+  "thresholds": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "gate": 0.0,
+  "fn_cost": 3.0,
+  "actions": [
+    "retain",
+    "evidence_focus",
+    "context_suppressed"
+  ],
+  "transitions": [
+    "unchanged",
+    "FN_to_TP",
+    "FP_to_TN",
+    "TP_to_FN",
+    "TN_to_FP"
+  ],
+  "thresholds_calibrated": false,
+  "note": "Illustrative thresholds and utility cost; not suitable for medical predictions. No benchmark metrics correspond to these weights."
+}

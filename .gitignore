@@ -1,0 +1,10 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+demo_output/
+demo_challenged/
+case_output/
+runs/
+.streamlit/secrets.toml

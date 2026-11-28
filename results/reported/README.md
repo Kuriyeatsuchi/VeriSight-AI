@@ -1,0 +1,2 @@
+# Reported benchmark reference
+These tables transcribe the supplied WAICY technical report (Tables 1–4). The confusion counts are derived from class totals and reported rounded rates; raw prediction logs were not supplied. AUROC values are reported, not computable from a confusion matrix. The included random weights did NOT produce these numbers. Do not use them as live demo outputs, verified results, or simulated patient-specific predictions. No case-level benchmark outputs are invented. The full benchmark requires the actual trained model and original test data.

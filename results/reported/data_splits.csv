@@ -1,0 +1,6 @@
+split,non_tb,active_tb,total
+primary_train,3600,298,3898
+recovery_train,1500,124,1624
+calibration,900,74,974
+test,1600,164,1764
+total,7600,660,8260

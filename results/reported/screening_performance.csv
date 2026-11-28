@@ -1,0 +1,4 @@
+model,accuracy_pct,sensitivity_pct,specificity_pct,auroc_pct
+ResNet-18,87.53,87.8,87.5,90.5
+CEVR primary,98.98,93.9,99.5,98.0
+VeriSight,99.26,96.95,99.5,98.9

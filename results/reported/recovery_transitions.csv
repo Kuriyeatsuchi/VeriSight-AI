@@ -1,0 +1,5 @@
+transition,count
+FN_to_TP,7
+FP_to_TN,3
+TP_to_FN,2
+TN_to_FP,3
