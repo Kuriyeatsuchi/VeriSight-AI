@@ -67,7 +67,7 @@ The method returns a JSON-serializable dictionary and two 512×512 float NumPy a
 | `verisight.py` | Original full CEVR-Net, ResNet-18 baseline, verification, router, training, calibration and evaluation |
 | `inspect_case.py` | Original held-out case inspection utility for real trained checkpoints |
 | `app.py` | Streamlit workstation and navigation |
-| `case_views.py`, `research_views.py` | Case inspection, verification, recovery and research pages |
+| `case_views.py`, `recovery_views.py`, `research_views.py` | Case inspection, verification, recovery and research pages |
 | `docs/` | WAICY research-style summary |
 | `demo_model.py` | Live architecture runner and JSON/image export for reference and synthetic inputs |
 | `assets/tbx11k/` | Bundled reference X-rays with attribution above |

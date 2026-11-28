@@ -2,7 +2,8 @@
 
 import streamlit as st
 
-from case_views import clinical_workspace, recovery_explorer, reliability_lab
+from case_views import clinical_workspace, reliability_lab
+from recovery_views import recovery_explorer
 from research_views import architecture_page, research_dashboard
 from workstation_ui import REFERENCE_XRAYS, RESEARCH_ONLY, ROOT, SECTIONS, case_label, localized_labels, tr
 
