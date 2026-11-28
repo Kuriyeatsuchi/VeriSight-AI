@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 import torch
 import torch.nn.functional as F
-from verisight import CEVRNet, RecoveryRouter, utilities, route, stress, pool, perimeter, ACTIONS, TRANSITIONS
+from verisight import CEVRNet, RecoveryRouter, utilities, route, stress, ACTIONS, TRANSITIONS
 ROOT=Path(__file__).resolve().parent
 WARNING = "UNTRAINED RANDOM WEIGHTS. For architecture demonstration only."
 REFERENCE_XRAYS = {
@@ -17,7 +17,20 @@ REFERENCE_XRAYS = {
         "category": "Healthy",
         "project_split": "primary_train",
     },
+    "s2989": {
+        "image": "sick/s2989.png",
+        "dataset": "TBX11K",
+        "category": "Sick, non-TB",
+        "project_split": "primary_train",
+    },
+    "tb0221": {
+        "image": "tb/tb0221.png",
+        "dataset": "TBX11K",
+        "category": "Active TB",
+        "project_split": "primary_train",
+    },
 }
+INTERVENTIONS = ("original", "context", "evidence", "control")
 
 def synthetic_pattern(case='rings',size=512):
     y,x=np.mgrid[-1:1:complex(size),-1:1:complex(size)]
@@ -45,7 +58,7 @@ class DemoModel:
         result.update(synthetic_case=case, synthetic_challenge=challenge)
         return result, rendered_image, loc
 
-    def run_reference(self, scan, challenge=None, *, fn_cost=None):
+    def run_reference(self, scan, challenge=None, *, fn_cost=None, include_features=False):
         if scan not in REFERENCE_XRAYS:
             raise ValueError("Choose a bundled TBX11K reference image.")
         with Image.open(ROOT / "assets" / "tbx11k" / f"{scan}.png") as source:
@@ -55,12 +68,12 @@ class DemoModel:
                 dtype=np.float32,
             ) / 255
         cost = self.cfg["fn_cost"] if fn_cost is None else fn_cost
-        result, rendered_image, loc = self._run_image(image, challenge, cost)
+        result, rendered_image, loc = self._run_image(image, challenge, cost, include_features)
         result.update(reference_xray=REFERENCE_XRAYS[scan].copy(), pixel_stress=challenge)
         return result, rendered_image, loc
 
     @torch.inference_mode()
-    def _run_image(self, image, challenge, fn_cost):
+    def _run_image(self, image, challenge, fn_cost, include_features=False):
         if challenge not in (None, "border", "marker"):
             raise ValueError("Invalid challenge")
         x = torch.from_numpy(image)[None, None].repeat(1, 3, 1, 1).to(self.dev)
@@ -68,16 +81,8 @@ class DemoModel:
             x = stress(x, challenge)
 
         output = self.model(x)
-        features, mask = output["f"], output["m"]
-        head = self.model.global_head
-        offset = (features.shape[-2] // 2, features.shape[-1] // 2)
-        shifted_mask = torch.roll(mask, offset, (2, 3))
-        scores = {
-            "original": output["logits"][0, 0].sigmoid().item(),
-            "context": head(pool(features, perimeter(features))).sigmoid().item(),
-            "evidence": head(pool(features, 1 - 0.95 * mask)).sigmoid().item(),
-            "control": head(pool(features, 1 - 0.95 * shifted_mask)).sigmoid().item(),
-        }
+        features = output["f"]
+        scores = dict(zip(INTERVENTIONS, output["verification_scores"][0].tolist()))
         data = {key: output[key].cpu().numpy() for key in ("logits", "router_features", "signature")}
         thresholds = self.cfg["thresholds"]
         gate = self.cfg["gate"]
@@ -107,6 +112,7 @@ class DemoModel:
                 "final_decision_score": float(score[0]),
                 "fn_cost": float(fn_cost),
                 "utility_gate": float(gate),
+                "action_thresholds": dict(zip(ACTIONS, thresholds)),
                 "action_utilities": dict(zip(ACTIONS[1:], map(float, utility[0]))),
                 "transition_probabilities": {
                     action: dict(zip(TRANSITIONS, map(float, probability[0, i])))
@@ -115,6 +121,14 @@ class DemoModel:
             },
             "benchmark_metrics": None,
         }
+        if include_features:
+            result["challenge"]["feature_grid"] = {
+                "mean_activation": features[0].abs().mean(dim=0).tolist(),
+                "weights": {
+                    key: weight[0, 0].tolist()
+                    for key, weight in zip(INTERVENTIONS[1:], output["verification_weights"])
+                },
+            }
         loc = F.interpolate(output["loc"].sigmoid(), size=x.shape[-2:], mode="bilinear", align_corners=False)
         return result, x[0, 0].cpu().numpy(), loc[0, 0].cpu().numpy()
 

@@ -111,9 +111,11 @@ class CEVRNet(nn.Module):
             # Rolled mask is a mass-matched control, not guaranteed pathology-free.
             q0=p0.sigmoid()
             qc=self.global_head(pool(f,edge)).squeeze(1).sigmoid()
-            qe=self.global_head(pool(f,1-.95*m)).squeeze(1).sigmoid()
+            evidence_weight=1-.95*m
+            qe=self.global_head(pool(f,evidence_weight)).squeeze(1).sigmoid()
             shifted=torch.roll(m,shifts=(f.shape[-2]//2,f.shape[-1]//2),dims=(2,3))
-            qr=self.global_head(pool(f,1-.95*shifted)).squeeze(1).sigmoid()
+            control_weight=1-.95*shifted
+            qr=self.global_head(pool(f,control_weight)).squeeze(1).sigmoid()
             # Stability across left/right halves of the border intervention.
             left=edge.clone(); left[:,:,:,left.shape[-1]//2:]=1
             right=edge.clone(); right[:,:,:,:right.shape[-1]//2]=1
@@ -122,6 +124,8 @@ class CEVRNet(nn.Module):
             sig=torch.stack([(q0-qc).abs(),q0-qe,qr-qe,(ql-qrt).abs(),m.mean((1,2,3)),m.amax((1,2,3))],1)
             base=torch.cat([z,q0[:,None],entropy[:,None]],1)
             out['base']=base; out['signature']=sig; out['router_features']=torch.cat([base,sig],1)
+            out['verification_scores']=torch.stack([q0,qc,qe,qr],1)
+            out['verification_weights']=(edge,evidence_weight,control_weight)
         return out
 
 class Baseline(nn.Module):
@@ -219,15 +223,21 @@ def fit_router(data,ths,feature,args,dev):
     print(feature,'router target counts:',dict(Counter(targets.cpu().numpy().ravel().tolist())),flush=True)
     return model
 
+def transition_utility(probability, fn_cost):
+    return probability @ np.array([0, fn_cost, 1, -fn_cost, -1])
+
 @torch.no_grad()
 def utilities(router,data,ths,feature,dev,fn_cost):
     router.eval(); d=decisions(data['logits'],ths); x=torch.tensor(data[feature],device=dev,dtype=torch.float32)
     p=router(x,torch.tensor(d[:,0],device=dev)).softmax(-1).cpu().numpy()
-    u=p@np.array([0,fn_cost,1,-fn_cost,-1]); return u,p
+    return transition_utility(p,fn_cost),p
+
+def select_action(u,gate):
+    choice=np.argmax(u,axis=1)+1; choice[np.max(u,axis=1)<=gate]=0
+    return choice
 
 def route(data,ths,u,gate):
-    choice=np.argmax(u,axis=1)+1; choice[np.max(u,axis=1)<=gate]=0
-    return choose(data,ths,choice)
+    return choose(data,ths,select_action(u,gate))
 
 def choose(data,ths,choice):
     # Center logits at each action's independently locked calibration threshold.

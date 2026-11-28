@@ -8,7 +8,7 @@ python3 -m venv .venv && source .venv/bin/activate
 python -m pip install -r requirements.txt
 streamlit run app.py
 ```
-`app.py` opens the X-ray stress lab on the bundled TBX11K reference image. Compare the original with a bright border or corner marker, highlight the changed pixels, and adjust the opacity of the untrained activation overlay. The Challenge section shows how four feature tests respond. The Correct section lets you vary the relative cost of a miss and see how that changes the router's action utilities. Download the lab trace to save the comparison and routing settings. Deploy on Streamlit Community Cloud with main file `app.py`.
+`app.py` opens the Reliability Workstation in English or Arabic. The Clinical Workspace provides zoom, brightness, contrast, and an activation display for three bundled TBX11K cases. The Reliability Lab compares image edits and visualizes the actual feature weights for each intervention. The Recovery Explorer lets you replay the routing policy with different costs and utility gates and export a PDF or JSON case trace. The Research Dashboard displays the separate team-reported experiments. Deploy on Streamlit Community Cloud with main file `app.py`.
 
 **Model status: random, untrained weights. Educational architecture demonstration.**
 
@@ -16,7 +16,13 @@ The app runs the original architecture with seeded random weights. Its activatio
 
 ## Reference image attribution
 
-`assets/tbx11k/h0001.png` is the supplied, unmodified `health/h0001.png` from TBX11K. The dataset lists the image in the Healthy category, and the VeriSight manifest assigns it to primary training. The app creates stress-test edits in memory.
+The bundled cases are unmodified TBX11K images. All three appear in the VeriSight manifest's primary training split. The app creates stress-test edits in memory.
+
+| Bundled case | TBX11K source | Source category |
+|---|---|---|
+| `h0001` | `health/h0001.png` | Healthy |
+| `s2989` | `sick/s2989.png` | Sick, non-TB |
+| `tb0221` | `tb/tb0221.png` | Active TB |
 
 TBX11K by Yun Liu, Yu-Huan Wu, Yunfeng Ban, Huifang Wang, and Ming-Ming Cheng, Media Computing Lab at Nankai University. [Dataset and paper](https://mmcheng.net/tb/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
@@ -47,7 +53,7 @@ print(result['challenge'])
 print(result['correct'])
 ```
 
-The method returns a JSON-serializable dictionary and two 512×512 float NumPy arrays in [0,1]. The bundled reference ID is `h0001`. Both input modes accept `None`, `border`, or `marker` as the challenge. The synthetic smoke-test API is `model.run(case='rings')`, with `rings`, `gradient`, and `checker` available. `results/reported/benchmark_results.json` provides the benchmark tables and their provenance status.
+The method returns a JSON-serializable dictionary and two 512×512 float NumPy arrays in [0,1]. Pass `include_features=True` to include the spatial activation and pooling weights in the trace. Both input modes accept `None`, `border`, or `marker` as the challenge. The synthetic smoke-test API is `model.run(case='rings')`, with `rings`, `gradient`, and `checker` available. `results/reported/benchmark_results.json` provides the benchmark tables and their provenance status.
 
 ### Architecture outputs
 - Predict: 512×16×16 deep feature map, 1×32×32 localization output, three action logits.
@@ -60,10 +66,12 @@ The method returns a JSON-serializable dictionary and two 512×512 float NumPy a
 |---|---|
 | `verisight.py` | Original full CEVR-Net, ResNet-18 baseline, verification, router, training, calibration and evaluation |
 | `inspect_case.py` | Original held-out case inspection utility for real trained checkpoints |
-| `app.py` | Streamlit X-ray stress lab, reported benchmark and methodology |
+| `app.py` | Streamlit workstation and navigation |
+| `case_views.py`, `research_views.py` | Case inspection, verification, recovery and research pages |
+| `case_report.py` | Printable research case report export |
 | `docs/` | WAICY research-style summary |
 | `demo_model.py` | Live architecture runner and JSON/image export for reference and synthetic inputs |
-| `assets/tbx11k/` | Bundled reference X-ray with attribution above |
+| `assets/tbx11k/` | Bundled reference X-rays with attribution above |
 | `init_demo_weights.py` | Recreate seed-42 random checkpoints without training |
 | `weights/` | Full random CEVR-Net and router state dictionaries, explicit uncalibrated config |
 | `verisight_data_manifest.json` | Original fixed TBX11K splits, labels and normalized boxes |
