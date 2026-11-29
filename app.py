@@ -7,6 +7,17 @@ from recovery_views import recovery_explorer
 from research_views import architecture_page, research_dashboard
 from workstation_ui import REFERENCE_XRAYS, RESEARCH_ONLY, ROOT, SECTIONS, case_label, localized_labels, tr
 
+
+def reset_demo():
+    scan = "h0001"
+    st.session_state.active_case = scan
+    st.session_state.workspace_section = "workspace"
+    st.session_state.get("case_workflows", {}).pop(scan, None)
+    for key in ("case_image_layer", "zoom", "brightness", "contrast",
+                f"stress_picker_{scan}", "recovery_view", "replay_gate"):
+        st.session_state.pop(key, None)
+
+
 st.set_page_config(
     page_title="VeriSight AI | Reliability Workstation",
     page_icon="🩻",
@@ -41,6 +52,7 @@ with st.sidebar:
     scan = st.selectbox(tr("Public dataset case", "حالة من مجموعة بيانات عامة"), REFERENCE_XRAYS,
                         format_func=case_labels.__getitem__, key="active_case")
     st.caption(tr("TBX11K · Chest radiography", "TBX11K · تصوير الصدر بالأشعة"))
+    st.button(tr("Reset demo", "إعادة ضبط العرض"), on_click=reset_demo, width="stretch")
     st.selectbox("Language / اللغة", ["English", "العربية"], key="language")
     st.caption(tr("WAICY 2026 AI Showcase", "معرض الذكاء الاصطناعي WAICY 2026"))
 

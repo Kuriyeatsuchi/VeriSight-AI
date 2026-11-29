@@ -153,6 +153,23 @@
     font-size: 1.18rem;
     color: #b7eee4;
 }
+.demo-initial-score {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: .2rem .45rem;
+    margin-top: .45rem;
+    padding-top: .43rem;
+    border-block-start: 1px solid var(--work-line);
+    color: var(--work-muted);
+    font-size: .75rem;
+}
+.demo-initial-score bdi {
+    color: #e8f0f5;
+    font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    font-weight: 650;
+}
 
 .st-key-research_hero {
     gap: .5rem !important;
