@@ -75,25 +75,6 @@
     color: var(--work-muted);
     font-size: .78rem;
 }
-.work-safety {
-    display: flex;
-    gap: .6rem;
-    align-items: center;
-    color: #f0c987;
-    background: #28241f;
-    border: 1px solid #594733;
-    border-radius: .55rem;
-    padding: .65rem .8rem;
-    font-size: .83rem;
-}
-.work-safety::before {
-    content: "";
-    flex: 0 0 .43rem;
-    width: .43rem;
-    height: .43rem;
-    background: var(--work-amber);
-    border-radius: 50%;
-}
 [data-testid="stHeadingWithActionElements"] h1 {
     font-size: clamp(1.9rem, 3.65vw, 3.15rem);
     letter-spacing: -.054em;

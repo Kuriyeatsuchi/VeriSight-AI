@@ -65,10 +65,6 @@ SIGNALS = {
     "map_mean": (("Mean activation", "متوسط التنشيط"), ("Mean of the mask weights before suppression.", "متوسط قيم خريطة التنشيط قبل التثبيط.")),
     "map_max": (("Peak activation", "أعلى تنشيط"), ("Largest activation in the mask.", "أكبر قيمة في خريطة التنشيط.")),
 }
-RESEARCH_ONLY = (
-    "Research use only · Random, untrained weights · No patient-care decisions",
-    "لأغراض البحث فقط · أوزان عشوائية غير مدرّبة · لا يُستخدم لاتخاذ قرارات رعاية المرضى",
-)
 PALETTE = np.array([[15, 42, 63], [53, 185, 202], [248, 213, 109]], dtype=np.float32) / 255
 
 
