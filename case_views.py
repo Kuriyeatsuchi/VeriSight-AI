@@ -43,7 +43,7 @@ def clinical_workspace(scan):
         st.caption(f"TBX11K / {scan} · {image.shape[1]} × {image.shape[0]} px")
         view = st.segmented_control(
             tr("Image layer", "طبقة الصورة"), ["original", "activation"],
-            default="original", selection_mode="single", label_visibility="collapsed",
+            default="original", selection_mode="single", label_visibility="collapsed", key="case_image_layer",
             format_func=localized_labels({
                 "original": ("Radiograph", "صورة الأشعة"),
                 "activation": ("Activation overlay", "تراكب التنشيط"),
@@ -65,11 +65,20 @@ def clinical_workspace(scan):
 
     with assessment.container(border=True, key="case_summary"):
         st.subheader(tr("Case assessment", "تقييم الحالة"))
-        st.html(f'<div class="work-assessment"><small>{tr("TBX11K reference label", "التصنيف المرجعي من TBX11K")}</small>'
-                f'<strong>{tr(*CASES[metadata["category"]])}</strong></div>')
+        score = result["challenge"]["intervention_scores"]["original"]
+        st.html(f"""
+        <div class="work-assessment">
+            <small>{tr("TBX11K reference label", "التصنيف المرجعي من TBX11K")}</small>
+            <strong>{tr(*CASES[metadata["category"]])}</strong>
+            <div class="demo-initial-score">
+                <span>{tr("Initial demo score", "الدرجة التجريبية الأولية")}</span>
+                <bdi>{score:.2%}</bdi>
+            </div>
+        </div>
+        """)
         st.caption(tr(
-            "The assessment comes from the dataset. Challenge and Correct use the untrained demo model.",
-            "يأتي هذا التقييم من مجموعة البيانات. يستخدم الاختبار والتصحيح النموذج التجريبي غير المدرّب.",
+            "The label comes from TBX11K. The score comes from the untrained demo model.",
+            "يأتي التصنيف من TBX11K. وتأتي الدرجة من النموذج التجريبي غير المدرّب.",
         ))
         st.divider()
         st.markdown(tr("**Evidence verification**", "**التحقق من الأدلة**"))
@@ -130,7 +139,8 @@ def evidence_summary(signals):
         pieces = []
         for key in keys:
             label = escape(tr(*SIGNALS[key][0]))
-            value = f"{signals[key] * 100:.3f}" if key == "context_sensitivity" else f"{signals[key] * 100:+.3f}"
+            rounded = round(signals[key] * 100, 3)
+            value = f"{rounded:+.3f}" if rounded and key != "context_sensitivity" else f"{abs(rounded):.3f}"
             unit = tr("pp", "نقطة مئوية")
             pieces.append(f'<div><dt>{label}</dt><dd><bdi>{value}</bdi> <small>{unit}</small></dd></div>')
         st.html(f'<dl class="evidence-measures">{"".join(pieces)}</dl>')
@@ -151,24 +161,24 @@ def reliability_lab(scan):
     stress = st.segmented_control(
         tr("Pixel stress test", "اختبار تغيير البكسلات"), STRESS_TESTS,
         format_func=localized_labels(STRESS_TESTS).__getitem__, key=f"stress_picker_{scan}",
-        default=workflow.get("challenge", "border"),
+        default=workflow.get("challenge", "clean"),
     ) or "clean"
     original, before, _ = run_case(scan)
     result, after, _ = run_case(scan, stress)
     workflow["challenge"] = stress
     scores = result["challenge"]["intervention_scores"]
     signals = result["challenge"]["reliability_signature"]
-    score_cards = st.columns(4)
-    for card, (key, score) in zip(score_cards, scores.items()):
-        difference = 100 * (score - scores["original"])
-        card.metric(
-            tr(*FEATURE_TESTS[key]), f"{score:.2%}",
-            f"{difference:+.3f} pp" if key != "original" else None,
-            delta_color="off",
-            help=tr("Untrained sigmoid score. Differences are measured from Original.", "درجة سيغمويد غير مدرّبة. تُحسب الفروق من الدرجة الأصلية."),
-        )
-    evidence_summary(signals)
-
+    if stress != "clean":
+        before_score = original["challenge"]["intervention_scores"]["original"]
+        shift = 100 * (scores["original"] - before_score)
+        st.caption(tr("Image edit response · Untrained model scores", "الاستجابة لتعديل الصورة · درجات النموذج غير المدرّب"))
+        st.html(f"""
+        <dl class="evidence-measures">
+            <div><dt>{tr("Original X-ray", "صورة الأشعة الأصلية")}</dt><dd><bdi>{before_score:.2%}</bdi></dd></div>
+            <div><dt>{tr(*STRESS_TESTS[stress])}</dt><dd><bdi>{scores["original"]:.2%}</bdi></dd></div>
+            <div><dt>{tr("Score change", "تغيّر الدرجة")}</dt><dd><bdi>{shift:+.3f}</bdi> <small>{tr("pp", "نقطة مئوية")}</small></dd></div>
+        </dl>
+        """)
     comparison, features = st.columns(2, gap="medium")
     with comparison.container(border=True, key="pixel_viewer"):
         st.subheader(tr("Compare the images", "قارن الصورتين"))
@@ -177,13 +187,15 @@ def reliability_lab(scan):
             0, 100, 50, disabled=stress == "clean",
         )
         st.image(comparison_image(before, after, 100 if stress == "clean" else position), width=420)
-        changed = np.count_nonzero(before != after) / before.size
-        input_delta = 100 * (scores["original"] - original["challenge"]["intervention_scores"]["original"])
-        st.caption(tr(
-            f"Left: original · Right: {tr(*STRESS_TESTS[stress])} · {changed:.2%} of pixels changed.",
-            f"اليسار: الأصلية · اليمين: {tr(*STRESS_TESTS[stress])} · تغير {changed:.2%} من البكسلات.",
-        ))
-        st.caption(tr(f"Original-head score shift from the pixel edit: {input_delta:+.3f} pp.", f"تغيّر درجة الرأس الأصلي بعد تعديل البكسلات: {input_delta:+.3f} نقطة مئوية."))
+        if stress == "clean":
+            st.caption(tr("Choose Bright border or Corner marker to activate the comparison.",
+                          "اختر إطارًا ساطعًا أو علامة في الزاوية لتفعيل المقارنة."))
+        else:
+            changed = np.count_nonzero(before != after) / before.size
+            st.caption(tr(
+                f"Left: original · Right: {tr(*STRESS_TESTS[stress])} · {changed:.2%} of pixels changed.",
+                f"اليسار: الأصلية · اليمين: {tr(*STRESS_TESTS[stress])} · تغير {changed:.2%} من البكسلات.",
+            ))
     with features.container(border=True, key="feature_viewer"):
         st.subheader(tr("Inspect the feature test", "افحص اختبار الخصائص"))
         selected = st.selectbox(
@@ -214,6 +226,19 @@ def reliability_lab(scan):
                 "Both views share one scale for mean activation across channels. The modified view applies the pooling weights.",
                 "يستخدم العرضان مقياسًا موحدًا لمتوسط التنشيط عبر القنوات. يطبّق العرض المعدّل أوزان التجميع.",
             ))
+
+    st.caption(tr("Feature tests on the selected image", "اختبارات الخصائص على الصورة المختارة"))
+    score_cards = st.columns(4)
+    for card, (key, score) in zip(score_cards, scores.items()):
+        difference = 100 * (score - scores["original"])
+        label = tr("Unmodified features", "خصائص غير معدّلة") if key == "original" else tr(*FEATURE_TESTS[key])
+        card.metric(
+            label, f"{score:.2%}",
+            f"{difference:+.3f} pp" if key != "original" else None,
+            delta_color="off",
+            help=tr("Changes are measured from the score with unmodified features.", "تُحسب الفروق من الدرجة باستخدام الخصائص غير المعدّلة."),
+        )
+    evidence_summary(signals)
 
     with st.expander(tr("Visualize score shifts", "تصوير تغير الدرجات"), expanded=True):
         label, value = tr("Intervention", "التدخل"), tr("Difference", "الفرق")

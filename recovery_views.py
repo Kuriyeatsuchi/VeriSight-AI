@@ -139,7 +139,7 @@ def recovery_explorer(scan):
         "تعرّف على سبب إبقاء سياسة التوجيه على الناتج الأولي أو اختيارها إعادة التقييم.",
     ))
     source = st.segmented_control(
-        tr("Recovery view", "عرض إعادة التقييم"), ["live", "example"], default="live",
+        tr("Recovery view", "عرض إعادة التقييم"), ["live", "example"], default="live", key="recovery_view",
         format_func=localized_labels({
             "live": ("Live untrained router", "الموجّه الحي غير المدرّب"),
             "example": ("Decision replay", "إعادة عرض القرار"),
