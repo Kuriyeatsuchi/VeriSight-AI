@@ -5,7 +5,7 @@ import streamlit as st
 from case_views import clinical_workspace, reliability_lab
 from recovery_views import recovery_explorer
 from research_views import architecture_page, research_dashboard
-from workstation_ui import REFERENCE_XRAYS, RESEARCH_ONLY, ROOT, SECTIONS, case_label, localized_labels, tr
+from workstation_ui import REFERENCE_XRAYS, ROOT, SECTIONS, case_label, localized_labels, tr
 
 
 def reset_demo():
@@ -55,9 +55,6 @@ with st.sidebar:
     st.button(tr("Reset demo", "إعادة ضبط العرض"), on_click=reset_demo, width="stretch")
     st.selectbox("Language / اللغة", ["English", "العربية"], key="language")
     st.caption(tr("WAICY 2026 AI Showcase", "معرض الذكاء الاصطناعي WAICY 2026"))
-
-if section != "research":
-    st.html(f'<div class="work-safety" role="note">{tr(*RESEARCH_ONLY)}</div>')
 
 pages = {
     "workspace": clinical_workspace,
