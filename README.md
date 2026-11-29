@@ -1,6 +1,6 @@
 # VeriSight AI — CEVR-Net demo developer kit
 
-**Live demo:** _Streamlit link coming soon_
+**Live demo:** verisight-ai.streamlit.app
 
 ## Run the Streamlit app
 ```bash
