@@ -54,7 +54,7 @@ with st.sidebar:
     st.caption(tr("TBX11K · Chest radiography", "TBX11K · تصوير الصدر بالأشعة"))
     st.button(tr("Reset demo", "إعادة ضبط العرض"), on_click=reset_demo, width="stretch")
     st.selectbox("Language / اللغة", ["English", "العربية"], key="language")
-    st.caption(tr("WAICY 2026 AI Showcase", "معرض الذكاء الاصطناعي WAICY 2026"))
+    st.caption(tr("🥈 WAICY 2026 Global Silver Award · AI Showcase", "🥈 الجائزة الفضية العالمية · WAICY 2026"))
 
 pages = {
     "workspace": clinical_workspace,
